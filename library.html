@@ -1,0 +1,174 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GameShelf — игровая библиотека</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0c13;color:#f5f5fa;font-family:Arial,sans-serif}
+header{padding:25px 18px;background:#151725;border-bottom:1px solid #303346}
+h1{margin:0;font-size:27px}
+header p{color:#a7a9ba;margin:9px 0 0}
+main{max-width:950px;margin:auto;padding:22px 16px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+button,.upload{border:0;border-radius:13px;padding:14px 18px;font-size:15px;font-weight:bold;cursor:pointer}
+.primary{background:#8654f5;color:white}
+.secondary{background:#202437;color:white;border:1px solid #363b50}
+input[type=search]{width:100%;padding:16px;background:#141725;color:white;border:1px solid #373b50;border-radius:13px;font-size:16px;margin-bottom:24px}
+input[type=file]{display:none}
+h2{font-size:22px}
+#games{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.card{background:#171b2a;border:1px solid #30364b;border-radius:18px;overflow:hidden}
+.cover{height:135px;background:linear-gradient(135deg,#292044,#171c35);display:flex;align-items:center;justify-content:center;font-size:55px}
+.info{padding:16px}
+.info h3{margin:0 0 9px;font-size:19px;overflow-wrap:anywhere}
+.info p{color:#a9adbf;font-size:13px}
+.cardbuttons{display:flex;gap:8px;margin-top:15px}
+.cardbuttons button{flex:1;padding:12px 8px}
+.empty{text-align:center;padding:55px 15px;color:#a9adbf;background:#151927;border:1px dashed #41465c;border-radius:18px;grid-column:1/-1}
+.empty strong{display:block;color:white;font-size:20px;margin-bottom:10px}
+footer{color:#85899d;font-size:13px;line-height:1.6;margin-top:30px}
+#player{display:none;position:fixed;inset:0;background:#080910;z-index:5;flex-direction:column}
+#player button{align-self:flex-end;margin:10px}
+iframe{border:0;width:100%;height:100%;background:white}
+</style>
+</head>
+<body>
+<header>
+<h1>🎮 GameShelf</h1>
+<p>Твоя личная игровая библиотека</p>
+</header>
+<main>
+<div class="actions">
+<label class="upload primary">＋ Добавить игру
+<input id="file" type="file" accept=".html,.htm,text/html">
+</label>
+<button class="secondary" onclick="exportGames()">Экспорт библиотеки</button>
+<label class="upload secondary">Импорт игр
+<input id="import" type="file" accept=".json,application/json">
+</label>
+</div>
+
+<input id="search" type="search" placeholder="Поиск по названию...">
+<h2>Моя библиотека <span id="count" style="color:#9296aa;font-size:14px"></span></h2>
+<div id="games"></div>
+
+<footer>
+<strong>Сохранение:</strong> игры сохраняются в памяти браузера на этом устройстве.
+Для переноса библиотеки на другое устройство используй экспорт, а затем импорт.
+Загружай HTML-файлы своих игр.
+</footer>
+</main>
+
+<div id="player">
+<button class="secondary" onclick="closeGame()">✕ Закрыть игру</button>
+<iframe id="frame" allow="fullscreen; gamepad"></iframe>
+</div>
+
+<script>
+let library=[];
+try{library=JSON.parse(localStorage.getItem('gameshelf_library')||'[]')}catch(e){library=[]}
+
+function save(){
+ try{
+ localStorage.setItem('gameshelf_library',JSON.stringify(library));
+ }catch(e){alert('Не хватило места в памяти браузера. Удали часть игр или экспортируй библиотеку.')}
+ render();
+}
+
+function render(){
+ const area=document.getElementById('games');
+ const query=document.getElementById('search').value.toLowerCase();
+ const filtered=library.filter(g=>g.name.toLowerCase().includes(query));
+ document.getElementById('count').textContent='('+library.length+' игр)';
+ area.innerHTML='';
+ if(!filtered.length){
+ area.innerHTML='<div class="empty"><strong>'+(library.length?'Ничего не найдено':'Здесь пока нет игр')+'</strong>'+(library.length?'Попробуй изменить поиск.':'Нажми «Добавить игру», чтобы загрузить первую игру.')+'</div>';
+ return;
+ }
+ filtered.forEach(g=>{
+ const card=document.createElement('div');
+ card.className='card';
+ const cover=document.createElement('div');
+ cover.className='cover';
+ cover.textContent='🎮';
+ const info=document.createElement('div');
+ info.className='info';
+ const title=document.createElement('h3');
+ title.textContent=g.name;
+ const desc=document.createElement('p');
+ desc.textContent='HTML-игра';
+ const buttons=document.createElement('div');
+ buttons.className='cardbuttons';
+ const play=document.createElement('button');
+ play.className='primary';
+ play.textContent='▶ Играть';
+ play.onclick=()=>openGame(g);
+ const del=document.createElement('button');
+ del.className='secondary';
+ del.textContent='Удалить';
+ del.onclick=()=>{
+ if(confirm('Удалить игру «'+g.name+'»?')){
+ library=library.filter(x=>x.id!==g.id);save();
+ }
+ };
+ buttons.append(play,del);
+ info.append(title,desc,buttons);
+ card.append(cover,info);
+ area.append(card);
+ });
+}
+
+document.getElementById('file').addEventListener('change',async e=>{
+ const files=Array.from(e.target.files||[]);
+ for(const file of files){
+ if(!file.name.match(/\.html?$/i))continue;
+ const content=await file.text();
+ const name=file.name.replace(/\.html?$/i,'');
+ library.push({id:Date.now()+Math.random(),name,content});
+ }
+ save();
+ e.target.value='';
+});
+
+function openGame(g){
+ const blob=new Blob([g.content],{type:'text/html'});
+ const url=URL.createObjectURL(blob);
+ const frame=document.getElementById('frame');
+ frame.src=url;
+ document.getElementById('player').style.display='flex';
+ document.getElementById('player').dataset.url=url;
+}
+function closeGame(){
+ const player=document.getElementById('player');
+ const url=player.dataset.url;
+ if(url)URL.revokeObjectURL(url);
+ document.getElementById('frame').src='about:blank';
+ player.style.display='none';
+}
+
+function exportGames(){
+ const blob=new Blob([JSON.stringify(library)],{type:'application/json'});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+ a.href=url;a.download='gameshelf-backup.json';a.click();
+ URL.revokeObjectURL(url);
+}
+
+document.getElementById('import').addEventListener('change',async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+ const data=JSON.parse(await file.text());
+ if(!Array.isArray(data)||!data.every(g=>typeof g.name==='string'&&typeof g.content==='string'))throw Error();
+ library=data;save();alert('Библиотека импортирована!');
+ }catch(err){alert('Не удалось импортировать этот файл.')}
+ e.target.value='';
+});
+
+document.getElementById('search').addEventListener('input',render);
+render();
+</script>
+</body>
+</html>
